@@ -974,9 +974,19 @@ document.addEventListener("visibilitychange", () => {
 });
 loadArt()
   .then(() => {
-    document.querySelector("#loading").remove();
+    draw();
+    clearTimeout(loadingTimer);
+    document.getElementById("loading").remove();
     requestAnimationFrame(frame);
+    if (typeof dialogue === "undefined") {
+      const voice = document.createElement("script");
+      voice.src = "voices.js";
+      voice.async = true;
+      document.head.appendChild(voice);
+    }
   })
-  .catch(() => {
-    document.querySelector("#loading").textContent = "画面载入失败，请保留 art 文件夹并重新打开";
+  .catch(error => {
+    clearTimeout(loadingTimer);
+    bootError("未能点亮灯市，请重新载入");
+    console.error(error);
   });

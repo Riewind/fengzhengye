@@ -14,14 +14,21 @@ const sprites = [];
 const music = new Music();
 
 async function loadArt() {
-  await Promise.all(
-    ["night", "prologue", "market", "cast", "spirits", "omens", "stride"].map(async (key) => {
-      const img = new Image();
-      img.src = "art/" + key + ".png";
-      await img.decode();
+  const keys = ["night", "prologue", "market", "cast", "spirits", "omens", "stride"];
+  let count = 0;
+  await Promise.all(keys.map(key => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
       art[key] = img;
-    }),
-  );
+      document.getElementById("progress").textContent = "点灯中  " + (++count) + " / " + keys.length;
+      resolve();
+    };
+    img.onerror = () => {
+      img.onerror = () => reject(new Error("图片载入失败 " + key));
+      img.src = "art/" + key + ".png";
+    };
+    img.src = packedArt[key];
+  })));
   // Cache each cell at gameplay resolution to keep large crowds inexpensive.
   for (let i = 0; i < 20; i++) {
     const tile = document.createElement("canvas");
@@ -30,12 +37,14 @@ async function loadArt() {
     const g = tile.getContext("2d");
     g.imageSmoothingQuality = "high";
     const cell = i >= 14 ? i - 14 : [0, 0, 1, 2, 3, 5, 4, 5, 0, 1, 2, 3, 4, 5][i];
+    const sheet = i >= 14 ? art.stride : i >= 8 ? art.omens : i === 0 || i === 5 ? art.cast : art.spirits;
+    const size = sheet.naturalWidth / 3;
     g.drawImage(
-      i >= 14 ? art.stride : i >= 8 ? art.omens : i === 0 || i === 5 ? art.cast : art.spirits,
-      (cell % 3) * 512,
-      Math.floor(cell / 3) * 512,
-      512,
-      512,
+      sheet,
+      (cell % 3) * size,
+      Math.floor(cell / 3) * size,
+      size,
+      size,
       0,
       0,
       tile.width,
@@ -955,7 +964,7 @@ function drawSwing(g) {
     2,
     false,
   );
-  const tip = rim.at(-1);
+  const tip = rim[rim.length - 1];
   glow(tip.x, tip.y, 34, col + "a1");
   line(at(s, angleTo(s, tip), 16), tip, col, 2);
   sprite(5, tip.x, tip.y, 36, angleTo(s, tip) + 1.57);
@@ -1044,7 +1053,7 @@ function drawLayout(g) {
     ctx.globalAlpha = 1 - t;
     polygon(f.pts, f.pts.length === 3 ? "#74ffdf78" : null, ivory, 9 * (1 - t), f.pts.length === 3);
     for (const q of f.pts.slice(0, -1)) {
-      const b = at(q, angleTo(q, f.pts.at(-1)), dist(q, f.pts.at(-1)) * (1 - (1 - t) ** 3));
+      const b = at(q, angleTo(q, f.pts[f.pts.length - 1]), dist(q, f.pts[f.pts.length - 1]) * (1 - (1 - t) ** 3));
       sprite(5, b.x, b.y, 68, t * 5);
       line(q, b, gold, 3);
     }

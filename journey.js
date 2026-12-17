@@ -82,7 +82,7 @@ class Journey extends Battle {
         "stats",
         "rescued",
       ])
-        this[k] = structuredClone(saved[k]);
+        this[k] = JSON.parse(JSON.stringify(saved[k]));
       this.owned = new Set(saved.owned);
       Object.assign(this.player, saved.player);
     }
@@ -139,7 +139,7 @@ class Journey extends Battle {
       "stats",
       "rescued",
     ])
-      save[k] = structuredClone(this[k]);
+      save[k] = JSON.parse(JSON.stringify(this[k]));
     return save;
   }
   get bossRoom() {

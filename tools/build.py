@@ -1,0 +1,36 @@
+"""Build the self-contained visual game from source and original PNGs."""
+import base64
+import json
+from pathlib import Path
+import subprocess
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parents[1]
+art = {}
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(channel="chrome")
+    page = browser.new_page()
+    for path in sorted((root / "art").glob("*.png")):
+        src = "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
+        art[path.stem] = page.evaluate("""async src => {
+          const img = new Image();
+          img.src = src;
+          await img.decode();
+          const sheet = img.width === 1536;
+          const canvas = document.createElement('canvas');
+          canvas.width = sheet ? 768 : 1280;
+          canvas.height = sheet ? 512 : 720;
+          const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          return canvas.toDataURL("image/webp", .86);
+        }""", src)
+        print(path.name, len(art[path.stem]))
+    browser.close()
+files = ["battle", "sound", "scene", "journey", "atlas", "game"]
+source = '"use strict";\nconst packedArt=' + json.dumps(art) + ';\n'
+source += '\n'.join((root / (name + '.js')).read_text() for name in files)
+code = subprocess.run(["esbuild", "--target=safari13", "--minify-whitespace"],
+                      input=source, text=True, capture_output=True, check=True).stdout
+template = (root / 'tools/page.html').read_text()
+(root / 'index.html').write_text(template.replace('/* BUNDLE */', code.replace('</script', r'<\/script')))

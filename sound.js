@@ -12,7 +12,9 @@ class Music {
   unlock() {
     if (!this.enabled) return;
     if (!this.ctx) {
-      this.ctx = new AudioContext();
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) { this.enabled = false; return; }
+      this.ctx = new Audio();
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.6;
       this.master.connect(this.ctx.destination);
@@ -23,6 +25,7 @@ class Music {
     if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
   }
   async call(index, pan = 0) {
+    if (typeof dialogue === "undefined") return;
     if (!this.enabled || !this.ctx) return;
     const c = this.ctx;
     const serial = ++this.callSerial;

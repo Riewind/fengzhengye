@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>风筝夜 · 灯灭以前</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #040b16;
+        color: #ffe2ac;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        font-family: "Songti SC", serif;
+      }
+      canvas {
+        width: min(100vw, 177.77778vh);
+ width:min(calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)), calc((100dvh - env(safe-area-inset-bottom) - env(safe-area-inset-top))*1.77777778));
+ -webkit-touch-callout:none;-webkit-user-select:none;
+        height: auto;
+        display: block;
+        outline: none;
+        touch-action: none;
+        user-select: none;
+      }
+      #loading {
+        position: absolute; text-align:center; padding:16px; max-width:90%;
+        font-size: 20px;
+        letter-spacing: 5px;
+      }
+    body{height:100dvh;touch-action:none;overscroll-behavior:none}
+ @media (pointer:coarse) and (orientation:portrait){body::after{content:"建议横屏游玩 · 左侧移动，右侧攻击";position:fixed;bottom:14%;font-size:16px;color:#ffd894;pointer-events:none}}
+ #loading button {padding:12px 28px; font-size:18px; border:1px solid #ffce75; color:#ffce75; background:#11293a; border-radius:8px; margin:16px}
+    </style>
+  </head>
+  <body>
+    <canvas
+      width="1280"
+      height="720"
+      tabindex="0"
+      aria-label="风筝夜。回车开始，方向键移动，Shift 慢走。J 近战连击，K 发射风筝，空格闪避。稀有布阵长按 K 放置，轻点回收。青圈时按空格极限闪避。Esc 暂停。"
+    ></canvas>
+    <div id="loading" role="status">
+      <div id="progress">正在载入灯市…</div>
+      <button id="again" hidden>重新载入</button>
+    </div>
+    <script>
+      function bootError(message) {
+        var box = document.getElementById("loading");
+        if (!box) return;
+        document.getElementById("progress").textContent = message;
+        document.getElementById("again").hidden = false;
+      }
+      document.getElementById("again").onclick = function () {
+        location.replace(location.pathname + "?retry=" + Date.now());
+      };
+      var loadingTimer = setTimeout(function () {
+        bootError("载入时间较长，可以继续等候或重试");
+      }, 20000);
+      window.addEventListener("error",function () {
+        bootError("启动未完成，请重试或使用 Safari 打开");
+      });
+    </script>
+    <script>/* BUNDLE */</script>
+  </body>
+</html>

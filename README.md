@@ -18,3 +18,9 @@
 ## 静态部署
 
 将仓库根目录作为静态网站发布目录，保留 art 文件夹。GitHub Pages 可从 main 分支根目录发布。
+
+## 更新游戏代码
+
+线上入口 `index.html` 含有压缩后的图片和游戏脚本，语音在主菜单出现后独立加载。可直接部署已生成的文件。
+
+修改 JS、图片或 `tools/page.html` 后，在安装了 Chrome、Python Playwright 和 esbuild 的环境中运行 `python3 tools/build.py`，将生成的 `index.html` 与源码一起提交。
