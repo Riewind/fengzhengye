@@ -1,18 +1,25 @@
 "use strict";
+const roomsPerAct = 5,
+  roomCount = 25;
+const opening = new Set(["wave", "pair", "spin", "double", "echo", "blast"]);
 const skills = [
-  ["wave", "第三击发剑气", "第三击向前打出剑气", "穿过一排敌人，额外造成 58 伤害", 0],
-  ["pair", "双重风筝", "一次放两只，只消耗一只", "贴近目标，两只都能命中", 1],
-  ["spin", "闪避旋击", "闪避落地时自动攻击", "对身边一圈敌人造成 34 伤害", 2],
-  ["reach", "加长攻击距离", "每一击都能打得更远", "近战范围扩大 17，包括反击", 0],
+  ["supply", "自动补给", "强力风筝自动恢复", "每只 4 秒 → 1.65 秒", 1],
+  ["rapid", "纸燕连发", "空仓仍可高速连射", "纸燕间隔 0.31 秒 → 0.19 秒", 1],
+  ["feather", "锋利纸燕", "强化无限弹药的纸燕", "每只伤害 18 → 32", 1],
+  ["bounce", "弹射纸燕", "纸燕击中后转向附近敌人", "可弹向 385 范围内另一只敌人", 1],
+  ["wave", "三重剑气", "第三击射出三道剑气", "每道 65 伤害，能穿过整排敌人", 0],
+  ["pair", "三重风筝", "一次放三只，只消耗一只", "贴近目标，两只都能命中", 1],
+  ["spin", "闪避旋击", "闪避落地时自动攻击", "对身边一圈敌人造成 85 伤害", 2],
+  ["reach", "加长攻击距离", "前两刀 86 → 136", "第三刀 110 → 160 · 突进也加长", 0],
   ["split", "风筝分裂", "第一次命中时再分出两只", "斜向穿透，每只造成 52 伤害", 1],
   ["layout", "稀有 · 风筝布阵", "长按 K 放点，轻点回收", "线伤 210 · 面伤 82 · 最多两只", 1],
-  ["double", "双重旋斩", "第三击在原地再转一次", "延迟 0.26 秒，追加 50 伤害", 0],
+  ["double", "双重旋斩", "第三击在原地再转一次", "延迟 0.26 秒，追加 95 伤害", 0],
   ["stock", "快速补充", "近战打中 2 次补一只", "原本需要打中 4 次", 1],
-  ["echo", "闪避分身", "极闪后，原地留下分身", "半秒后爆炸，造成 105 伤害", 2],
+  ["echo", "闪避分身", "每次闪避都留下分身", "半秒后爆炸，造成 90 伤害", 2],
   ["force", "近战强化", "每次近战伤害 +12", "连击、突进斩和反击都有效", 0],
   ["recycle", "击杀回收", "风筝击杀敌人时补一只", "先瞄准残血目标", 1],
   ["window", "从容闪避", "极闪提前 0.06 秒", "更早亮起青圈", 2],
-  ["blast", "爆裂风筝", "首次击中时爆炸", "附近敌人追加 42 伤害", 1],
+  ["blast", "爆裂风筝", "首次击中时爆炸", "附近敌人追加 110 伤害", 1],
   ["heal", "极闪回血", "每 5 次极闪恢复一灯", "计数跨房间保留", 2],
   ["fast", "轻步", "冲刺充能速度 +40%", "更快恢复第二次闪避", 2],
   ["refund", "反击补充", "极闪反击再补一只风筝", "闪避后按 J 发动", 1],
@@ -26,7 +33,7 @@ const acts = [
   ["鬼市", "绣坊", "沈宅", "鬼戏台", "无名巷", "纸人坊", "忘归路", "祭台", "吞灯狮"],
 ];
 const prizes = {
-  art: ["新招式", "随机三选一", 5],
+  art: ["新招式", "随机抽三招 · 自选一招", 5],
   coin: ["钱袋", "铜钱 +45", 6],
   power: ["磨练", "所有伤害 +8%", 2],
   life: ["长明灯", "生命上限 +1 并回一灯", 6],
@@ -124,7 +131,7 @@ class Journey extends Battle {
   }
   snapshot() {
     const { hp, level, maxAmmo } = this.player;
-    const save = { version: 1, player: { hp, level, maxAmmo }, owned: [...this.owned] };
+    const save = { version: 2, player: { hp, level, maxAmmo }, owned: [...this.owned] };
     for (const k of [
       "seed",
       "state",
@@ -143,20 +150,23 @@ class Journey extends Battle {
     return save;
   }
   get bossRoom() {
-    return this.short ? this.room === 2 : this.room % 8 === 7;
+    return this.short ? this.room === 2 : this.room % roomsPerAct === 4;
   }
   enter() {
-    this.chapter = this.short ? this.room : Math.floor(this.room / 8);
+    this.chapter = this.short ? this.room : Math.floor(this.room / roomsPerAct);
     this.tier = this.chapter;
     this.site = {
       name: this.training
         ? "风筝练习"
         : this.short
           ? ["灯市口", "药铺", "吞灯狮"][this.room]
-          : acts[this.chapter][(this.room % 8) + 1],
+          : acts[this.chapter][[1, 3, 5, 7, 8][this.room % roomsPerAct]],
       x: 640,
       y: 360,
     };
+    this.placing = this.training;
+    this.fireHeld = false;
+    this.player.recharge = 0;
     this.entry = this.snapshot();
     this.phase = "fight";
     this.packIndex = 0;
@@ -215,8 +225,8 @@ class Journey extends Battle {
       : this.bossRoom
         ? 1
         : this.room === 0
-          ? 3
-          : 5 + (this.room % 8 >= 4 ? 1 : 0);
+          ? 1
+          : 4 + (this.room % roomsPerAct >= 3 ? 1 : 0);
     this.spawnPack();
   }
   spawnPack() {
@@ -258,10 +268,14 @@ class Journey extends Battle {
       e.hp = e.max = chief
         ? this.short
           ? 1200
-          : [1750, 2450, 2900, 2200, 6700][act]
+          : [1320, 1950, 2400, 1750, 5400][act]
         : Math.round(
-            { ghost: 135, shade: 240, giant: 520, drum: 300, lamp: 142 }[e.kind] *
-              (this.short ? 0.7 : this.room === 0 ? 1 : 1.24 + act * 0.47 + (this.room % 8) * 0.054) *
+            { ghost: 88, shade: 186, giant: 430, drum: 235, lamp: 108 }[e.kind] *
+              (this.short
+                ? 0.7
+                : this.room === 0
+                  ? 1
+                  : 1.05 + act * 0.3 + (this.room % roomsPerAct) * 0.04) *
               (this.elite ? 1.2 : 1),
           );
       if (chief) e.r += 6;
@@ -282,12 +296,19 @@ class Journey extends Battle {
           this.emit("bell");
         }
       if (this.runes.every((q) => q.lit)) {
+        this.emit("shock", copy(this.player), {
+          lamps: this.runes.map(copy),
+          hits: this.enemies.filter((e) => e.hp > 0).map(copy),
+        });
         this.runes = [];
         for (const e of this.enemies) {
           this.harm(e, 285);
           this.stun(e, 1.6);
         }
-        this.emit("notice", "双灯齐亮 · 震击全场");
+        this.emit(
+          "notice",
+          "双灯震击 · 命中 " + this.enemies.length + " 只 · 每只 " + Math.round(285 * this.power) + " 伤害",
+        );
         this.reloadKite();
       }
     }
@@ -362,7 +383,7 @@ class Journey extends Battle {
     }
     if (this.nextWave === null) {
       this.runes = [];
-      this.nextWave = this.time + 1.65;
+      this.nextWave = this.time + 1.3;
       this.emit("bell");
       this.footfall = this.stripe = null;
       this.shots = [];
@@ -378,7 +399,10 @@ class Journey extends Battle {
   }
   clearRoom() {
     this.coins += this.elite ? 35 : 12;
+    if (!this.short && !this.bossRoom && this.player.hp <= 3) this.player.hp++;
     this.phase = "choice";
+    this.earned = "";
+    this.recent = "";
     this.tether = null;
     this.anchors = [];
     this.kiteHold = null;
@@ -389,15 +413,28 @@ class Journey extends Battle {
       this.emit("home", { ...h, id: this.chapter, need: 1, ...copy(this.player), gift: "恢复四灯" });
       this.player.hp = Math.min(this.maxHp, this.player.hp + 4);
     }
-    if (this.room === (this.short ? 2 : 39)) {
+    if (this.room === (this.short ? 2 : roomCount - 1)) {
       this.outcome = this.short ? "试炼通过" : "万灯重明";
       return;
     }
     if (this.reward === "art") {
-      const pool = skills.filter((c) => c.key !== "layout" && !this.has(c.key));
+      const pool = skills.filter(
+        (c) => c.key !== "layout" && !this.has(c.key) && (this.room > 0 || opening.has(c.key)),
+      );
       this.cards = [];
       while (pool.length && this.cards.length < 3)
         this.cards.push(pool.splice(Math.floor(this.random() * pool.length), 1)[0]);
+      if (this.room === 0 && !this.cards.some((c) => c.group === 1)) {
+        const ranged = pool.filter((c) => c.group === 1);
+        if (ranged.length) this.cards[2] = ranged[Math.floor(this.random() * ranged.length)];
+      }
+      if (
+        this.room === 1 &&
+        this.cards.length === 3 &&
+        !this.has("reach") &&
+        !this.cards.some((c) => c.key === "reach")
+      )
+        this.cards[2] = skills.find((c) => c.key === "reach");
       if (this.cards.length) {
         this.emit("level");
         return;
@@ -417,18 +454,24 @@ class Journey extends Battle {
       p.hp++;
     }
     if (key === "heal") p.hp = Math.min(this.maxHp, p.hp + 3);
-    if (key === "ammo") p.maxAmmo++;
+    if (key === "ammo") {
+      p.maxAmmo++;
+      p.ammo = p.maxAmmo;
+      this.earned = "风筝袋 · 容量 " + (p.maxAmmo - 1) + " → " + p.maxAmmo + "  ·  已补满";
+      this.recent = this.earned;
+    }
     if (key === "kite") {
+      this.recent = "点下方切换至布阵 · 长按留点，轻点回收";
       this.owned.add("layout");
       this.player.level++;
     }
   }
   afterReward() {
-    if (!this.short && this.room % 8 === 3) {
+    if (!this.short && this.room % roomsPerAct === 2) {
       this.menu = "trade";
       return;
     }
-    if (!this.short && this.room % 8 === 7) {
+    if (!this.short && this.room % roomsPerAct === 4) {
       this.menu = "event";
       return;
     }
@@ -437,10 +480,10 @@ class Journey extends Battle {
   exits() {
     this.menu = "doors";
     const n = this.room + 1;
-    const boss = this.short ? n === 2 : n % 8 === 7;
+    const boss = this.short ? n === 2 : n % roomsPerAct === 4;
     const options = boss ? ["boss"] : this.short ? ["art", "life"] : ["coin", "power", "life", "heal"];
     if (!this.short && !boss) {
-      if (n % 8 === 5) options.push("art", "art");
+      if (n % roomsPerAct === 3) options.push("art", "art");
       if (this.player.maxAmmo < 6) options.push("ammo");
     }
     const keys = [];
@@ -448,14 +491,14 @@ class Journey extends Battle {
       const k = options.splice(Math.floor(this.random() * options.length), 1)[0];
       if (!keys.includes(k)) keys.push(k);
     }
-    if (!boss && !this.short && n % 8 === 2) keys[0] = "art";
+    if (!boss && !this.short && n % roomsPerAct === 1) keys[0] = "art";
     if (!boss && keys[0] === keys[1]) keys[1] = "coin";
-    if (!boss && !this.short && !this.has("layout") && n >= 2 && this.random() < 0.065) keys[1] = "kite";
+    if (!boss && !this.short && !this.has("layout") && n >= 2 && this.random() < 0.11) keys[1] = "kite";
     this.options = keys.map((reward, i) => ({
       reward,
       elite: !boss && !this.short && n >= 2 && (reward === "kite" || (i === 1 && this.random() < 0.32)),
       style: boss
-        ? [3, 1, 2, 3, 4][this.short ? 4 : Math.floor(n / 8)]
+        ? [3, 1, 2, 3, 4][this.short ? 4 : Math.floor(n / roomsPerAct)]
         : Math.floor(this.random() * (n < 3 ? 3 : 6)),
     }));
   }
@@ -464,6 +507,8 @@ class Journey extends Battle {
       const c = this.cards[i];
       if (!c) return;
       this.owned.add(c.key);
+      this.earned = "学会 " + c.name + "  ·  " + c.detail + "  ·  " + c.description;
+      this.recent = c.name + " · " + c.detail;
       this.player.level++;
       this.cards = null;
       this.emit("upgrade", c);

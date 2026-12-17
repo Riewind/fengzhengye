@@ -13,7 +13,10 @@ class Music {
     if (!this.enabled) return;
     if (!this.ctx) {
       const Audio = window.AudioContext || window.webkitAudioContext;
-      if (!Audio) { this.enabled = false; return; }
+      if (!Audio) {
+        this.enabled = false;
+        return;
+      }
       this.ctx = new Audio();
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.6;
@@ -142,6 +145,12 @@ class Music {
       case "surge":
         for (let i = 0; i < 5; i++)
           this.note(260 * Math.pow(1.19, i), 1, 0.13, "triangle", 260 * Math.pow(1.19, i), i * 0.045);
+        break;
+      case "shock":
+        this.rustle(4300, 0.6);
+        this.note(190, 0.66, 0.56, "sine", 39);
+        this.note(115, 0.43, 0.35, "triangle", 34, 0.08);
+        [523, 784, 1046].forEach((f, i) => this.note(f, 1.35, 0.14, "sine", f, i * 0.06));
         break;
       case "bell":
       case "home":

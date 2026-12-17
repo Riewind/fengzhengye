@@ -16,19 +16,24 @@ const music = new Music();
 async function loadArt() {
   const keys = ["night", "prologue", "market", "cast", "spirits", "omens", "stride"];
   let count = 0;
-  await Promise.all(keys.map(key => new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      art[key] = img;
-      document.getElementById("progress").textContent = "点灯中  " + (++count) + " / " + keys.length;
-      resolve();
-    };
-    img.onerror = () => {
-      img.onerror = () => reject(new Error("图片载入失败 " + key));
-      img.src = "art/" + key + ".png";
-    };
-    img.src = packedArt[key];
-  })));
+  await Promise.all(
+    keys.map(
+      (key) =>
+        new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => {
+            art[key] = img;
+            document.getElementById("progress").textContent = "点灯中  " + ++count + " / " + keys.length;
+            resolve();
+          };
+          img.onerror = () => {
+            img.onerror = () => reject(new Error("图片载入失败 " + key));
+            img.src = "art/" + key + ".png";
+          };
+          img.src = packedArt[key];
+        }),
+    ),
+  );
   // Cache each cell at gameplay resolution to keep large crowds inexpensive.
   for (let i = 0; i < 20; i++) {
     const tile = document.createElement("canvas");
@@ -173,6 +178,22 @@ function effect(kind, pos, life, data = {}) {
 function battleFX(kind, obj, n) {
   if (kind !== "burst") music.play(kind, kind === "slash" ? obj : kind === "cut" ? obj.targets.length : n);
   switch (kind) {
+    case "shock": {
+      effect("shock", obj, 0.79, n);
+      for (const q of n.hits) {
+        effect("ring", q, 0.36, { r: 94, color: gold });
+        for (let i = 0; i < 14; i++)
+          particles.push({
+            ...q,
+            v: at(point(0, 0), (i * tau) / 14, 160 + Math.random() * 320),
+            life: 0.24 + Math.random() * 0.16,
+            color: i % 2 ? gold : jade,
+          });
+      }
+      shake = 8;
+      stopTime = 0.085;
+      break;
+    }
     case "entered":
       saveRun(obj);
       resetEffects();
@@ -437,6 +458,39 @@ function drawEffects() {
     const remain = e.life / e.total;
     ctx.globalAlpha = remain;
     const progress = 1 - remain;
+    if (e.kind === "shock") {
+      const r = 40 + 990 * (1 - remain ** 2);
+      ctx.save();
+      ctx.globalAlpha = remain;
+      for (const [offset, col] of [
+        [0, gold],
+        [23, ivory],
+        [61, jade],
+      ]) {
+        round(e.x, e.y, Math.max(0, r - offset), null, col, 3 + 6 * remain);
+      }
+      for (let i = 0; i < 36; i++) {
+        const a = (i * tau) / 36;
+        line(at(e, a, r * 0.67), at(e, a, r + 18), i % 3 ? gold : jade, 2.5 * remain);
+      }
+      for (const q of e.lamps) {
+        glow(q.x, q.y, 175, "#83ffe986");
+        sprite(6, q.x, q.y, 102 * remain);
+        for (const target of e.hits) {
+          const a = angleTo(q, target);
+          const arc = Array.from({ length: 11 }, (_, j) =>
+            at(
+              at(q, a, (dist(q, target) * j) / 10),
+              a + Math.PI / 2,
+              j === 0 || j === 10 ? 0 : Math.sin(43 * j + progress * 17) * 14,
+            ),
+          );
+          polygon(arc, null, "#00ffd477", 10 * remain, false);
+          polygon(arc, null, ivory, 3 * remain, false);
+        }
+      }
+      ctx.restore();
+    }
     if (e.kind === "heavy" || e.kind === "storm") drawPulse(e, remain);
     if (e.kind === "preview") round(game.player.x, game.player.y, e.r, "#ff94511c", "#ffb587", 2);
     if (e.kind === "fold") {
@@ -906,6 +960,11 @@ function drawField(g) {
   if (g.boss && g.boss.hp > 0) drawEnemy(g.boss, t, l);
   if (!victory) drawLayout(g);
   for (const b of g.shots) {
+    if (b.weak) {
+      line(b, at(b, b.angle, -26), "#a2fff9ae", 2);
+      sprite(12, b.x, b.y, 28, b.angle + Math.PI / 2);
+      continue;
+    }
     if (b.wave) {
       round(b.x, b.y, 34, null, gold, 6, b.angle - 1.4, b.angle + 1.4);
       continue;
@@ -1053,7 +1112,11 @@ function drawLayout(g) {
     ctx.globalAlpha = 1 - t;
     polygon(f.pts, f.pts.length === 3 ? "#74ffdf78" : null, ivory, 9 * (1 - t), f.pts.length === 3);
     for (const q of f.pts.slice(0, -1)) {
-      const b = at(q, angleTo(q, f.pts[f.pts.length - 1]), dist(q, f.pts[f.pts.length - 1]) * (1 - (1 - t) ** 3));
+      const b = at(
+        q,
+        angleTo(q, f.pts[f.pts.length - 1]),
+        dist(q, f.pts[f.pts.length - 1]) * (1 - (1 - t) ** 3),
+      );
       sprite(5, b.x, b.y, 68, t * 5);
       line(q, b, gold, 3);
     }

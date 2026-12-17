@@ -7,7 +7,7 @@ const rules = {
   refill: 1.65,
   perfect: 0.12,
   radius: 10,
-  grace: 0.85,
+  grace: 1.15,
   left: -1600,
   right: 2880,
   top: -950,
@@ -267,6 +267,7 @@ class Battle {
     p.combo = 0;
     p.ready = 0;
     this.swing = null;
+    if (this.has("echo")) this.echoes.push({ ...origin, until: this.time + 0.52 });
     if (this.has("spin")) this.spinAt = this.time + rules.travel;
 
     this.emit("dash", copy(p));
@@ -339,15 +340,31 @@ class Battle {
     if (l.early && !l.perfect) this.emit("early", this.player);
     this.tether = null;
   }
+  get ammoInterval() {
+    return this.has("supply") ? 1.65 : 4;
+  }
+  toggleLayout() {
+    if (!this.has("layout") || this.phase !== "fight") return;
+    if (this.anchors.length) {
+      this.emit("blocked", "先轻点风筝回收锚点");
+      return;
+    }
+    this.fireHeld = false;
+    this.kiteHold = null;
+    this.placing = !this.placing;
+    this.emit("notice", this.placing ? "布阵 · 长按放点，轻点回收" : "连射 · 按住风筝键");
+  }
   kiteDown(aim = null) {
     if (this.kiteHold || this.cards || this.outcome || this.phase !== "fight") return;
-    if (!this.has("layout")) {
+    if (!this.placing) {
+      this.fireHeld = true;
       this.cast("kite", aim);
       return;
     }
     this.kiteHold = { age: 0, aim, done: false };
   }
   kiteUp() {
+    this.fireHeld = false;
     const h = this.kiteHold;
     this.kiteHold = null;
     if (!h || h.done) return;
@@ -460,7 +477,7 @@ class Battle {
       p.ready = 0;
       const gain = this.reloadKite();
       if (this.has("heal") && this.stats.perfect % 5 === 0) p.hp = Math.min(this.maxHp, p.hp + 1);
-      if (this.has("echo")) this.echoes.push({ ...copy(l.origin), until: this.time + 0.52 });
+
       this.emit("perfect", copy(p), gain);
       return;
     }
@@ -670,7 +687,7 @@ class Battle {
     const step = p.combo,
       fin = step === 2 && !dash && !counter;
     const n = counter ? 130 : dash ? 54 : [20, 25, 45][step];
-    const r = (counter ? 170 : dash ? 104 : fin ? 85 : 66) + (this.has("reach") ? 17 : 0);
+    const r = (counter ? 170 : dash ? 126 : fin ? 110 : 86) + (this.has("reach") ? 50 : 0);
     const arc = counter ? tau : fin ? 3.66 : dash ? 1.65 : 2.15;
     p.ready = counter ? 0.34 : dash ? 0.23 : fin ? 0.49 : 0.29;
     p.combo = fin || dash || counter ? 0 : step + 1;
@@ -706,15 +723,17 @@ class Battle {
       }
     }
     if (count && p.ammo < p.maxAmmo && ++p.stock >= (this.has("stock") ? 2 : 4)) this.reloadKite();
-    if (fin && this.has("wave")) this.launch(a, 58, false, true);
+    if (fin && this.has("wave"))
+      for (const angle of [-0.36, 0, 0.36]) this.launch(a + angle, 65, false, true);
     if (fin && this.has("double")) this.echoes.push({ ...copy(p), until: this.time + 0.26, r: 155 });
     if (counter && this.has("refund")) this.reloadKite();
   }
-  launch(a, n, split = false, wave = false, origin = this.player, skip = null) {
+  launch(a, n, split = false, wave = false, origin = this.player, skip = null, weak = false) {
     this.shots.push({
       ...copy(origin),
       angle: a,
       damage: n,
+      weak,
       life: wave ? 0.48 : 0.85,
       hits: new Set(skip ? [skip] : []),
       wave,
@@ -738,19 +757,26 @@ class Battle {
     if (this.swing && this.time - this.swing.start >= this.swing.duration) this.swing = null;
     if (this.spinAt && this.time >= this.spinAt) {
       this.spinAt = 0;
-      this.burst(p, 118, 34);
+      this.burst(p, 158, 85);
     }
-    if (this.throwAt >= this.time && p.castAt <= this.time) {
-      this.throwAt = -1;
-      if (!p.ammo) this.emit("blocked", "风筝用完 · 近战命中或极闪补充");
-      else {
-        const target = this.throwAim || this.target(680, true),
+    if (p.ammo >= p.maxAmmo) p.recharge = 0;
+    else if ((p.recharge += dt) >= this.ammoInterval) {
+      p.recharge = 0;
+      this.reloadKite();
+    }
+    if ((this.throwAt >= this.time || this.fireHeld) && p.castAt <= this.time) {
+      const manual = this.throwAt >= this.time;
+      const target = (manual && this.throwAim) || input.throwAim || this.target(685, true);
+      if (manual || target) {
+        this.throwAt = -1;
+        const weak = !p.ammo,
           a = target ? angleTo(p, target) : p.angle;
-        p.ammo--;
-        p.castAt = this.time + 0.26;
+        if (!weak) p.ammo--;
+        p.castAt = this.time + (weak ? (this.has("rapid") ? 0.19 : 0.31) : 0.34);
         this.stats.volleys++;
-        for (const off of this.has("pair") ? [-0.027, 0.027] : [0])
-          this.launch(a + off, 96, this.has("split"));
+        const damage = weak ? (this.has("feather") ? 32 : 18) : 96;
+        for (const off of this.has("pair") ? [-0.094, 0, 0.094] : [0])
+          this.launch(a + off, damage, !weak && this.has("split"), false, p, null, weak);
         this.emit("shot", p);
       }
     }
@@ -762,14 +788,23 @@ class Battle {
       for (const e of this.enemies) {
         if (e.hp <= 0 || b.hits.has(e) || dist(e, b) > e.r + (b.wave ? 31 : 17)) continue;
         b.hits.add(e);
-        const interrupt = !b.wave && e.kind === "lamp" && e.action === "drop";
+        const interrupt = !b.weak && !b.wave && e.kind === "lamp" && e.action === "drop";
         this.harm(e, b.damage + (interrupt ? 85 : 0), false, "shot", at(b, b.angle, -60));
         if (interrupt) {
           this.stun(e, 1.25);
           this.emit("interrupt", e);
         }
-        if (this.has("blast") && !b.wave && b.hits.size === 1) this.burst(b, 106, 42);
-        this.emit("impact", e, { a: b.angle, big: true });
+        if (this.has("blast") && !b.weak && !b.wave && b.hits.size === 1) this.burst(b, 155, 110);
+        this.emit("impact", e, { a: b.angle, big: !b.weak });
+        if (b.weak && this.has("bounce") && b.hits.size === 1) {
+          const next = this.enemies
+            .filter((q) => q !== e && q.hp > 0 && dist(e, q) < 385)
+            .sort((u, v) => dist(e, u) - dist(e, v))[0];
+          if (next) {
+            b.angle = angleTo(b, next);
+            b.life = 0.49;
+          }
+        }
         if (b.split) {
           b.split = false;
           for (const off of [-0.75, 0.75]) this.launch(b.angle + off, 52, false, false, b, e);
@@ -783,7 +818,7 @@ class Battle {
     this.shots = this.shots.filter((b) => b.life > 0);
     this.echoes = this.echoes.filter((q) => {
       if (q.until > this.time) return true;
-      this.burst(q, q.r || 202, q.r ? 50 : 105);
+      this.burst(q, q.r || 202, q.r ? 95 : 90);
       return false;
     });
   }
