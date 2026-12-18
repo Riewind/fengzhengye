@@ -284,7 +284,7 @@ function title() {
   menuItem(resume ? "继续 · 第 " + (records.resume.room + 1) + " 房" : "夜 闯 灯 市", x, 378, () =>
     resume ? start(false, true) : records.read ? start() : intro(),
   );
-  menuItem("风 筝 练 习", x, 437, () => start("practice"));
+  menuItem("武 器 练 习", x, 437, () => start("practice"));
   menuItem("九十秒试炼", x, 496, () => start(true));
   menuItem("永久强化", x, 555, () => go("workshop"));
   menuItem("玩法说明", x, 614, () => go("help"));
@@ -329,8 +329,6 @@ function help() {
     ["K / 风筝", "按住连射，强力风筝用尽后发射无限纸燕。"],
     ["补充", "每 4 秒自动补一只。近战命中四次或极闪也可补。"],
     ["空格 / 闪避", "青圈亮时闪避，接近战强力反击。"],
-    ["稀有布阵", "按 R 或点切换布阵。长按风筝放点，最多两只。"],
-    ["回收", "有锚点时轻点风筝键。金线伤害高，青面范围大。"],
   ];
   rows.forEach(([key, s], i) => {
     text(key, 422, 208 + i * 39, 18, jade, 600, sans, "right");
@@ -345,7 +343,7 @@ function help() {
 function direction(g) {
   const p = g.player,
     c = g.camera;
-  for (const e of [...g.enemies, ...g.runes.filter((q) => !q.lit), ...g.anchors]) {
+  for (const e of [...g.enemies, ...g.runes.filter((q) => !q.lit)]) {
     const a = angleTo(p, e),
       dx = e.x - c.x,
       dy = e.y - c.y;
@@ -370,9 +368,7 @@ function direction(g) {
   }
 }
 function hud(g) {
-  const p = g.player,
-    layout = g.placing,
-    n = g.anchors.length;
+  const p = g.player;
   direction(g);
   const fade = ctx.createLinearGradient(0, 0, 0, 116);
   fade.addColorStop(0, "#010a17fa");
@@ -386,7 +382,7 @@ function hud(g) {
   text("铜钱 " + g.coins + "     风筝 " + p.ammo + "/" + p.maxAmmo, 91, 66, 18, gold, 600, sans, "left");
   text(
     g.training
-      ? "风筝练习"
+      ? "武器练习"
       : (g.short ? "试炼" : acts[g.chapter][0]) +
           "   ·   " +
           g.site.name +
@@ -422,13 +418,7 @@ function hud(g) {
     text(g.site.name + "   " + e.hp + " / " + e.max, 640, 94, 16, ivory, 800, sans);
   }
   const key = touchMode ? "风筝" : "K";
-  let tip = layout
-    ? n === 2
-      ? "移动调整三角形，轻点 " + key + " 回收"
-      : n
-        ? "轻点 " + key + " 收线 · 或走开再长按放第二只"
-        : "长按 " + key + " 留下锚点  ·  轻点发射"
-    : !p.ammo
+  let tip = !p.ammo
       ? "按住" + key + "发射无限纸燕 · 强力风筝自动恢复"
       : g.room === 0
         ? "靠近后连击  ·  青圈出现时闪避"
@@ -437,18 +427,12 @@ function hud(g) {
           : g.enemies.some((o) => o.kind === "shade")
             ? "青伞挡正面 · 闪到背后再打"
             : "近战命中 " + (g.has("stock") ? 2 : 4) + " 次补一只风筝";
-  if (!g.placing && g.room === 0) tip = "按住近战三连击 · 按住" + key + "持续射击";
-  if (g.anchors.length === 1 && dist(p, g.anchors[0]) < 75) tip = "锚点已放好 · 走远，让金线穿过敌人";
-  if (g.runes.length && !layout) tip = "穿过两盏青灯 · 震击全场";
+  if (g.room === 0) tip = "按住近战三连击 · 按住" + key + "持续射击";
+  if (g.runes.length) tip = "穿过两盏青灯 · 震击全场";
   if (g.stripe) tip = "离开红色火道 · 引敌入火";
-  if (g.bell && !layout) tip = "引鼓鬼撞钟 · 震晕敌人";
-  if (g.training && n === 2 && g.anchors.some((q) => dist(q, p) < 65))
-    tip = "向侧面走，拉开三角形 · 轻点回收";
-  if (g.training && !n && g.lastRecall && g.time - g.lastRecall.at < 2.5)
-    tip = "金线 210 伤害   ·   青色区域 82 伤害";
+  if (g.bell) tip = "引鼓鬼撞钟 · 震晕敌人";
   if (
     g.training ||
-    layout ||
     g.time < g.introUntil + 3 ||
     g.time < 15 ||
     g.stripe ||
@@ -475,13 +459,6 @@ function hud(g) {
   if (p.ammo < p.maxAmmo)
     for (let i = 0; i < (g.has("stock") ? 2 : 4); i++)
       rect(213 + i * 18, 82, 15, 4, i < p.stock ? jade : "#466273");
-  if (g.has("layout")) {
-    const x = touchMode ? 340 : 1082,
-      y = touchMode ? 662 : 677;
-    const hot = control(x, y, 184, 64, () => g.toggleLayout(), false);
-    panel(x, y, 184, 56, hot);
-    text((touchMode ? "" : "R  ") + (g.placing ? "切换连射" : "切换布阵"), x, y, 20, gold);
-  }
   const meterX = touchMode ? 524 : 518;
   if (touchMode) {
     drawTouch(g);
@@ -496,7 +473,7 @@ function hud(g) {
     panel(640, 668, 908, 70);
     text("J   近战三连", 314, 664, 21, ivory);
     text(
-      "K   " + (n ? "回收" : layout ? "长按放点" : "风筝 " + p.ammo + "/" + p.maxAmmo),
+      "K   " + ("风筝 " + p.ammo + "/" + p.maxAmmo),
       606,
       656,
       20,
@@ -549,7 +526,7 @@ function reward() {
     const can = isDoor || g.coins >= o.price,
       hot = can && control(x, 370, 328, 359, () => choose(i));
     const y = hot ? 360 : 370,
-      color = k === "kite" ? "#dfa4ff" : o.elite ? red : gold;
+      color = o.elite ? red : gold;
     panel(x, y, 328, 359, hot);
     text(
       isDoor
@@ -571,9 +548,7 @@ function reward() {
     text(can ? "〔 " + (i + 1) + " 〕" : "铜钱不足", x, y + 125, 20, can ? gold : red);
   });
   const earned =
-    g.reward === "kite"
-      ? "已学布阵 · 点切换布阵或按 R，长按放点，轻点回收"
-      : g.reward === "art"
+    g.reward === "art"
         ? "新招式已生效"
         : g.reward === "boss"
           ? homes[g.chapter].letter
@@ -695,7 +670,6 @@ function pauseMenu() {
     "伤害 " + Math.round(game.power * 100) + "%",
     "铜钱 " + game.coins,
     "极闪 " + game.stats.perfect + " 次",
-    "回收 " + game.stats.cuts + " 次",
     game.training
       ? "练习不影响正式局"
       : game.short
@@ -743,8 +717,8 @@ function summary() {
     ["精准闪避", stats.perfect],
 
     [
-      short ? "回收次数" : "留存铜钱",
-      short ? stats.cuts : "+" + game.kept + "   ·   工坊可用 " + records.bank,
+      short ? "发射次数" : "留存铜钱",
+      short ? stats.volleys : "+" + game.kept + "   ·   工坊可用 " + records.bank,
     ],
   ];
   rows.forEach(([key, v], i) => {
@@ -811,10 +785,6 @@ function update(dt) {
   ageEffects(dt);
   music.update(game);
   if (stopTime > 0) {
-    if (game.kiteHold && !game.kiteHold.done && (game.kiteHold.age += dt) >= 0.32) {
-      game.kiteHold.done = true;
-      game.plant();
-    }
     return;
   }
   const practice =
@@ -866,7 +836,7 @@ function resetContacts() {
   contacts.clear();
   stick = null;
   if (game) {
-    game.kiteHold = null;
+
     game.fireHeld = false;
   }
 }
@@ -892,9 +862,7 @@ function drawTouch(g) {
           : "近战"
         : id === "dash"
           ? "闪避"
-          : g.anchors.length
-            ? "回收"
-            : "风筝",
+          : "风筝",
       x,
       y - 9,
       25,
@@ -905,9 +873,7 @@ function drawTouch(g) {
         ? "按住连击"
         : id === "dash"
           ? g.player.charge + " / 2"
-          : g.placing
-            ? "长按放点"
-            : g.player.ammo
+          : g.player.ammo
               ? "按住连射"
               : "无限纸燕",
       x,
@@ -947,7 +913,7 @@ function endPointer(e) {
     if (e.type === "pointercancel") {
       mouseFiring = false;
       if (game) {
-        game.kiteHold = null;
+
         game.fireHeld = false;
       }
     } else if (e.button === 2 && game && screenMode === "play") game.kiteUp();
@@ -960,7 +926,7 @@ function endPointer(e) {
   if (kind === "kite") {
     if (e.type === "pointerup") game.kiteUp();
     else {
-      game.kiteHold = null;
+
       game.fireHeld = false;
     }
   }
@@ -1017,8 +983,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (screenMode === "play") {
-    if (code === "KeyR") game.toggleLayout();
-    else if (code === "Space") game.press(keyVector());
+    if (code === "Space") game.press(keyVector());
     else if (code === "KeyK") game.kiteDown();
     else {
       down.add(code);

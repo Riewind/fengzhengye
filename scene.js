@@ -199,18 +199,8 @@ function battleFX(kind, obj, n) {
       resetEffects();
       music.play("bell");
       break;
-    case "anchor":
-      effect("ring", obj, 0.4, { r: 65, color: gold });
-      music.play("tie", n);
-      break;
     case "interrupt":
       effect("words", obj, 0.65, { label: "打断", color: jade });
-      break;
-    case "recall":
-      music.play("cut", n.lines + n.inside);
-      notice = "压线 " + n.lines + "   ·   圈内 " + n.inside;
-      noticeTime = 1.4;
-      shake = n.lines ? 4 : 1;
       break;
     case "damage": {
       const last = numbers.find(
@@ -958,7 +948,6 @@ function drawField(g) {
     for (const e of g.enemies) if (!e.parts) drawEnemy(e, t, l);
   }
   if (g.boss && g.boss.hp > 0) drawEnemy(g.boss, t, l);
-  if (!victory) drawLayout(g);
   for (const b of g.shots) {
     if (b.weak) {
       line(b, at(b, b.angle, -26), "#a2fff9ae", 2);
@@ -1071,55 +1060,5 @@ function drawStage(g) {
     }
     text(g.site.name, x, y, 43, col);
     ctx.globalAlpha = 1;
-  }
-}
-function drawLayout(g) {
-  const p = g.player,
-    h = g.kiteHold;
-  if (h && !h.done) round(p.x, p.y, 43, null, gold, 4, -Math.PI / 2, (tau * h.age) / 0.32 - Math.PI / 2);
-  if (g.anchors.length) {
-    const pts = [...g.anchors, p];
-    if (pts.length === 3) polygon(pts, "#59f6df2a");
-    polygon(pts, null, "#ff822966", 12, pts.length === 3);
-    polygon(pts, null, gold, 3, pts.length === 3);
-    for (const [i, q] of g.anchors.entries()) {
-      glow(q.x, q.y, 67, "#ffba598c");
-      round(q.x, q.y, 32, null, gold, 2);
-      sprite(5, q.x, q.y, 60, Math.sin(g.time * 5) * 0.13);
-      text("锚 " + (i + 1), q.x, q.y - 47, 16, gold);
-    }
-    for (const e of g.enemies) {
-      const z = g.classify(e, pts);
-      if (!z) continue;
-      const c = z === 2 ? gold : jade;
-      round(e.x, e.y, e.r + 11, null, c, 2);
-      brush(e.x, e.y - e.r - 26, 81, 22, ink);
-      text(
-        (z === 2 ? "线 " : "面 ") + Math.round((z === 2 ? 210 : 82) * g.power),
-        e.x,
-        e.y - e.r - 26,
-        15,
-        c,
-        700,
-        sans,
-      );
-    }
-  }
-  const f = g.lastRecall;
-  if (f && g.time - f.at < 0.42) {
-    const t = (g.time - f.at) / 0.42;
-    ctx.save();
-    ctx.globalAlpha = 1 - t;
-    polygon(f.pts, f.pts.length === 3 ? "#74ffdf78" : null, ivory, 9 * (1 - t), f.pts.length === 3);
-    for (const q of f.pts.slice(0, -1)) {
-      const b = at(
-        q,
-        angleTo(q, f.pts[f.pts.length - 1]),
-        dist(q, f.pts[f.pts.length - 1]) * (1 - (1 - t) ** 3),
-      );
-      sprite(5, b.x, b.y, 68, t * 5);
-      line(q, b, gold, 3);
-    }
-    ctx.restore();
   }
 }

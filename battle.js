@@ -69,7 +69,7 @@ const homes = [
 const waves = [
   { at: 0, hp: 24, speed: 1, name: "白纸", tint: "#efe0be", tip: "" },
   { at: 18, hp: 32, speed: 1.06, name: "朱砂", tint: "#ff9578", tip: "赤狐迂回追击 · 重击震退" },
-  { at: 40, hp: 41, speed: 1.12, name: "青煞", tint: "#54eddb", tip: "青伞正面挡箭 · 绕背收线或重击" },
+  { at: 40, hp: 41, speed: 1.12, name: "青煞", tint: "#54eddb", tip: "青伞正面挡箭 · 绕背近战" },
   { at: 67, hp: 54, speed: 1.18, name: "鎏金", tint: "#ffc53d", tip: "金甲护阵 · 重击破盾" },
   { at: 118, hp: 66, speed: 1.22, name: "紫怨", tint: "#cc96ff", tip: "紫巫召鬼 · 重击打断" },
   { at: 180, hp: 80, speed: 1.27, name: "赤潮", tint: "#ff6546", tip: "纸鬼加速 · 先清后排" },
@@ -84,21 +84,6 @@ const copy = (p) => point(p.x, p.y);
 const at = (p, angle, length) => point(p.x + Math.cos(angle) * length, p.y + Math.sin(angle) * length);
 const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 const tau = Math.PI * 2;
-
-function closeToLine(p, a, b, r) {
-  const x = b.x - a.x,
-    y = b.y - a.y;
-  const t = clamp(((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1), 0, 1);
-  return (p.x - a.x - x * t) ** 2 + (p.y - a.y - y * t) ** 2 <= r * r;
-}
-function crossed(p, a, b, c, r) {
-  if (closeToLine(p, a, b, r) || closeToLine(p, a, c, r) || closeToLine(p, b, c, r)) return true;
-  const side = (u, v) => (p.x - u.x) * (v.y - u.y) - (p.y - u.y) * (v.x - u.x);
-  const s = side(a, b),
-    t = side(b, c),
-    u = side(c, a);
-  return (s > 0 && t > 0 && u > 0) || (s < 0 && t < 0 && u < 0);
-}
 
 class Battle {
   constructor(short, emit = () => {}, seed = Math.floor(Math.random() * 4294967296)) {
@@ -128,7 +113,7 @@ class Battle {
       castAt: 0,
       cut: 40,
     };
-    this.stats = { kills: 0, perfect: 0, damage: 0, peak: 0, volleys: 0, slashes: 0, cuts: 0, cause: "无" };
+    this.stats = { kills: 0, perfect: 0, damage: 0, peak: 0, volleys: 0, slashes: 0, cause: "无" };
     this.enemies = [];
 
     this.shots = [];
@@ -143,9 +128,7 @@ class Battle {
     this.boss = null;
     this.outcome = "";
     this.owned = new Set();
-    this.anchors = [];
     this.power = 1;
-    this.kiteHold = null;
 
     this.swing = null;
     this.attackAt = -1;
@@ -343,86 +326,13 @@ class Battle {
   get ammoInterval() {
     return this.has("supply") ? 1.65 : 4;
   }
-  toggleLayout() {
-    if (!this.has("layout") || this.phase !== "fight") return;
-    if (this.anchors.length) {
-      this.emit("blocked", "先轻点风筝回收锚点");
-      return;
-    }
-    this.fireHeld = false;
-    this.kiteHold = null;
-    this.placing = !this.placing;
-    this.emit("notice", this.placing ? "布阵 · 长按放点，轻点回收" : "连射 · 按住风筝键");
-  }
   kiteDown(aim = null) {
-    if (this.kiteHold || this.cards || this.outcome || this.phase !== "fight") return;
-    if (!this.placing) {
-      this.fireHeld = true;
-      this.cast("kite", aim);
-      return;
-    }
-    this.kiteHold = { age: 0, aim, done: false };
+    if (this.cards || this.outcome || this.phase !== "fight") return;
+    this.fireHeld = true;
+    this.cast("kite", aim);
   }
   kiteUp() {
     this.fireHeld = false;
-    const h = this.kiteHold;
-    this.kiteHold = null;
-    if (!h || h.done) return;
-    if (this.anchors.length) this.recall();
-    else this.cast("kite", h.aim);
-  }
-  plant() {
-    const p = this.player;
-    if (this.anchors.length >= 2) {
-      this.emit("blocked", "已有两点 · 轻点回收");
-      return;
-    }
-    if (!p.ammo) {
-      this.emit("blocked", "没有风筝 · 近战或极闪补充");
-      return;
-    }
-    if (this.anchors.some((q) => dist(q, p) < 75)) {
-      this.emit("blocked", "走远一点再放第二只");
-      return;
-    }
-    this.anchors.push(copy(p));
-    p.ammo--;
-    this.emit("anchor", p, this.anchors.length);
-  }
-  classify(e, points) {
-    if (points.length < 2) return 0;
-    const [a, b, c] = points,
-      r = e.r + 10;
-    if (!c && dist(a, b) < 75) return 0;
-    if (closeToLine(e, a, b, r) || (c && (closeToLine(e, b, c, r) || closeToLine(e, c, a, r)))) return 2;
-    if (c && crossed(e, a, b, c, 0)) return 1;
-    return 0;
-  }
-  recall() {
-    const pts = this.anchors.concat(copy(this.player));
-    if (pts.length < 2) return;
-    if (pts.length === 2 && dist(pts[0], pts[1]) < 75) {
-      this.emit("blocked", "离开锚点，再轻点回收");
-      return;
-    }
-    let lines = 0,
-      inside = 0;
-    for (const e of this.enemies) {
-      const zone = this.classify(e, pts);
-      if (!zone || e.hp <= 0) continue;
-      if (zone === 2) lines++;
-      else inside++;
-      this.harm(e, zone === 2 ? 210 : 82, true, "cut");
-      if (zone === 2 && e.kind === "lamp" && e.action === "drop") {
-        this.stun(e, 1.25);
-        this.emit("interrupt", e);
-      }
-      this.emit("impact", e, { big: zone === 2, a: angleTo(e, this.player) });
-    }
-    this.lastRecall = { pts, at: this.time, lines, inside };
-    this.anchors = [];
-    this.stats.cuts++;
-    this.emit("recall", this.player, this.lastRecall);
   }
   stun(e, t) {
     e.action = "rest";
@@ -742,14 +652,6 @@ class Battle {
   }
   actions(dt, input) {
     const p = this.player;
-    if (
-      this.kiteHold &&
-      !this.kiteHold.done &&
-      (this.kiteHold.age += dt / (input.speedScale || 1)) >= 0.32
-    ) {
-      this.kiteHold.done = true;
-      this.plant();
-    }
     p.ready -= dt;
     p.chain -= dt;
     p.counter -= dt;

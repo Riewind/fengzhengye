@@ -12,7 +12,6 @@ const skills = [
   ["spin", "闪避旋击", "闪避落地时自动攻击", "对身边一圈敌人造成 85 伤害", 2],
   ["reach", "加长攻击距离", "前两刀 86 → 136", "第三刀 110 → 160 · 突进也加长", 0],
   ["split", "风筝分裂", "第一次命中时再分出两只", "斜向穿透，每只造成 52 伤害", 1],
-  ["layout", "稀有 · 风筝布阵", "长按 K 放点，轻点回收", "线伤 210 · 面伤 82 · 最多两只", 1],
   ["double", "双重旋斩", "第三击在原地再转一次", "延迟 0.26 秒，追加 95 伤害", 0],
   ["stock", "快速补充", "近战打中 2 次补一只", "原本需要打中 4 次", 1],
   ["echo", "闪避分身", "每次闪避都留下分身", "半秒后爆炸，造成 90 伤害", 2],
@@ -38,7 +37,6 @@ const prizes = {
   power: ["磨练", "所有伤害 +8%", 2],
   life: ["长明灯", "生命上限 +1 并回一灯", 6],
   heal: ["药汤", "恢复 3 灯", 13],
-  kite: ["稀有 · 风筝布阵", "长按留点，轻点收线", 12],
   ammo: ["风筝袋", "容量 +1", 12],
   boss: ["守关首领", "解救街坊 · 恢复 4 灯", 4],
   trade: ["夜市", "买补给或攒下铜钱", 7],
@@ -92,9 +90,11 @@ class Journey extends Battle {
         this[k] = JSON.parse(JSON.stringify(saved[k]));
       this.owned = new Set(saved.owned);
       Object.assign(this.player, saved.player);
+      // Replace retired skill rewards in existing saves with the equivalent capacity reward.
+      if (this.owned.delete("layout")) this.player.maxAmmo++;
+      if (this.reward === "kite") this.reward = "ammo";
     }
     if (this.training) {
-      this.owned.add("layout");
       this.power = 1;
     }
     this.enter();
@@ -164,7 +164,6 @@ class Journey extends Battle {
       x: 640,
       y: 360,
     };
-    this.placing = this.training;
     this.fireHeld = false;
     this.player.recharge = 0;
     this.entry = this.snapshot();
@@ -177,14 +176,11 @@ class Journey extends Battle {
     this.nextHazard = this.time + 4;
     this.introUntil = this.time + 2.4;
     this.runes = [];
-    this.anchors = [];
     this.shots = [];
     this.echoes = [];
     this.tether = null;
     this.swing = null;
     this.threat = null;
-    this.lastRecall = null;
-    this.kiteHold = null;
     this.bell = this.style === 3 ? { x: 640, y: 360, ready: 0 } : null;
     this.medicine = this.style === 2 ? point(640, 390) : null;
     this.pillars =
@@ -404,8 +400,6 @@ class Journey extends Battle {
     this.earned = "";
     this.recent = "";
     this.tether = null;
-    this.anchors = [];
-    this.kiteHold = null;
     this.swing = null;
     if (this.bossRoom && !this.short) {
       const h = homes[this.chapter];
@@ -419,7 +413,7 @@ class Journey extends Battle {
     }
     if (this.reward === "art") {
       const pool = skills.filter(
-        (c) => c.key !== "layout" && !this.has(c.key) && (this.room > 0 || opening.has(c.key)),
+        (c) => !this.has(c.key) && (this.room > 0 || opening.has(c.key)),
       );
       this.cards = [];
       while (pool.length && this.cards.length < 3)
@@ -460,11 +454,6 @@ class Journey extends Battle {
       this.earned = "风筝袋 · 容量 " + (p.maxAmmo - 1) + " → " + p.maxAmmo + "  ·  已补满";
       this.recent = this.earned;
     }
-    if (key === "kite") {
-      this.recent = "点下方切换至布阵 · 长按留点，轻点回收";
-      this.owned.add("layout");
-      this.player.level++;
-    }
   }
   afterReward() {
     if (!this.short && this.room % roomsPerAct === 2) {
@@ -493,10 +482,9 @@ class Journey extends Battle {
     }
     if (!boss && !this.short && n % roomsPerAct === 1) keys[0] = "art";
     if (!boss && keys[0] === keys[1]) keys[1] = "coin";
-    if (!boss && !this.short && !this.has("layout") && n >= 2 && this.random() < 0.11) keys[1] = "kite";
     this.options = keys.map((reward, i) => ({
       reward,
-      elite: !boss && !this.short && n >= 2 && (reward === "kite" || (i === 1 && this.random() < 0.32)),
+      elite: !boss && !this.short && n >= 2 && (i === 1 && this.random() < 0.32),
       style: boss
         ? [3, 1, 2, 3, 4][this.short ? 4 : Math.floor(n / roomsPerAct)]
         : Math.floor(this.random() * (n < 3 ? 3 : 6)),

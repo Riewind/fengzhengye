@@ -5,44 +5,23 @@ const source = ["battle.js", "journey.js"]
   .map((f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8"))
   .join("\n");
 const { Journey, point, dist, angleTo } = new Function(source + "\nreturn {Journey,point,dist,angleTo}")();
+const tap = (g) => { g.kiteDown(); g.kiteUp(); };
 const step = (g, n, input = { x: 0, y: 0 }) => {
   for (let i = 0; i < n; i++) g.tick(1 / 120, input);
 };
-const place = (g) => {
-  g.kiteDown();
-  step(g, 42);
-  g.kiteUp();
-};
-const tap = (g) => {
-  g.kiteDown();
-  g.kiteUp();
-};
 {
-  const g = new Journey("practice");
-  place(g);
-  assert.equal(g.anchors.length, 1);
-  assert.equal(g.stats.damage, 0);
-  step(g, 216, { x: 1, y: 0 });
-  place(g);
-  step(g, 98, { x: 0, y: -1 });
-  assert.equal(g.anchors.length, 2);
-  assert.equal(g.stats.damage, 0);
-  const before = g.enemies.map((e) => e.hp);
-  tap(g);
-  assert.equal(g.anchors.length, 0);
-  assert.deepEqual(
-    g.enemies.map((e, i) => before[i] - e.hp),
-    [210, 210, 82, 210, 0],
-  );
-  assert.equal(g.stats.cuts, 1);
-}
-{
-  const g = new Journey("practice");
-  place(g);
-  step(g, 150, { x: 1, y: 0 });
-  tap(g);
-  assert.equal(g.stats.damage, 210);
-  assert.equal(g.lastRecall.inside, 0);
+  const g = new Journey(false, undefined, 42);
+  const save = g.snapshot();
+  save.owned.push("layout");
+  save.reward = "kite";
+  const migrated = new Journey(false, undefined, 42, {}, save);
+  assert.equal(migrated.player.maxAmmo, save.player.maxAmmo + 1);
+  assert.equal(migrated.reward, "ammo");
+  assert(!migrated.has("layout"));
+  migrated.kiteDown();
+  step(migrated, 100);
+  migrated.kiteUp();
+  assert(migrated.stats.volleys > 1);
 }
 {
   const g = new Journey(false, undefined, 42);
@@ -50,7 +29,6 @@ const tap = (g) => {
   step(g, 100);
   g.release();
   assert.equal(g.stats.damage, 0);
-  assert.equal(g.anchors.length, 0);
   assert.equal(g.tether, null);
   g.kiteDown();
   step(g, 12);
@@ -127,7 +105,7 @@ for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
         if (g.menu !== "doors") g.choose(2);
         continue;
       }
-      const k = g.options.findIndex((o) => o.reward === "art" || o.reward === "kite");
+      const k = g.options.findIndex((o) => o.reward === "art" || o.reward === "ammo");
       g.choose(k < 0 ? 0 : k);
       prev = i;
       const resumed = new Journey(false, undefined, 0, {}, JSON.parse(JSON.stringify(g.entry)));
