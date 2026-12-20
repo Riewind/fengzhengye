@@ -2,11 +2,11 @@
 
 const canvas = document.querySelector("canvas");
 const ctx = canvas.getContext("2d", { alpha: false });
-const ink = "#071627",
-  gold = "#ffcf77",
-  ivory = "#fff0ca",
-  jade = "#76f3de",
-  red = "#ff6047";
+const ink = "#100e0d",
+  gold = "#e5bc7d",
+  ivory = "#f6efdf",
+  jade = "#92f4df",
+  red = "#ff513e";
 const song = '"Songti SC","STSong","Noto Serif CJK SC",serif';
 const sans = '"PingFang SC","Microsoft YaHei",sans-serif';
 const art = {};
@@ -14,7 +14,7 @@ const sprites = [];
 const music = new Music();
 
 async function loadArt() {
-  const keys = ["night", "prologue", "market", "cast", "spirits", "omens", "stride"];
+  const keys = ["night", "titleInk", "combat", "prologue", "market", "cast", "spirits", "omens", "stride"];
   let count = 0;
   await Promise.all(
     keys.map(
@@ -35,14 +35,20 @@ async function loadArt() {
     ),
   );
   // Cache each cell at gameplay resolution to keep large crowds inexpensive.
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 28; i++) {
     const tile = document.createElement("canvas");
     tile.width = tile.height =
       [132, 92, 156, 128, 260, 164, 264, 264, 120, 156, 176, 196, 108, 170][i] || 154;
     const g = tile.getContext("2d");
     g.imageSmoothingQuality = "high";
-    const cell = i >= 14 ? i - 14 : [0, 0, 1, 2, 3, 5, 4, 5, 0, 1, 2, 3, 4, 5][i];
-    const sheet = i >= 14 ? art.stride : i >= 8 ? art.omens : i === 0 || i === 5 ? art.cast : art.spirits;
+    const cell = i >= 26 ? i - 24 : i >= 20 ? i - 20 : i >= 14 ? i - 14 :
+      [0, 0, 1, 2, 3, 4, 4, 5, 0, 1, 2, 3, 4, 5][i];
+    let sheet = art.spirits;
+    if (i >= 26) sheet = art.cast;
+    else if (i >= 20) sheet = art.combat;
+    else if (i >= 14) sheet = art.stride;
+    else if ([0, 5, 9, 12, 13].includes(i)) sheet = art.cast;
+    else if (i >= 8) sheet = art.omens;
     const size = sheet.naturalWidth / 3;
     g.drawImage(
       sheet,
@@ -55,6 +61,13 @@ async function loadArt() {
       tile.width,
       tile.height,
     );
+    // Discard faint atlas bleed when compositing sprites over dark floors.
+    if (sheet !== art.omens) {
+      const pixels = g.getImageData(0, 0, tile.width, tile.height);
+      for (let j = 3; j < pixels.data.length; j += 4)
+        pixels.data[j] = Math.max(0, (pixels.data[j] - 48) * 255 / 207);
+      g.putImageData(pixels, 0, 0);
+    }
     sprites.push(tile);
   }
   for (const w of waves) {
@@ -63,7 +76,7 @@ async function loadArt() {
     const g = tile.getContext("2d");
     g.drawImage(sprites[1], 0, 0);
     g.globalCompositeOperation = "source-atop";
-    g.globalAlpha = 0.45;
+    g.globalAlpha = 0.19;
     g.fillStyle = w.tint;
     g.fillRect(0, 0, 92, 92);
     w.sprite = sprites.push(tile) - 1;
@@ -234,6 +247,10 @@ function battleFX(kind, obj, n) {
       boost = obj;
       boostTime = 2.1;
       effect("ring", game.player, 0.45, { r: 75, color: jade });
+      break;
+    case "shot":
+      obj.throwStart = game.time;
+      obj.throwAngle = game.shots[game.shots.length - 1].angle;
       break;
     case "impact": {
       const big = n.big && !n.block;
@@ -645,14 +662,16 @@ function drawOmen(e, t, l) {
   glow(x, y, size * 0.8, tint + "63");
   ctx.globalAlpha = e.flash > 0 ? 0.63 : 1;
   const bob = Math.sin(t * (kind === "fox" ? 15 : 5) + e.phase);
-  sprite(
-    foeTile[kind],
-    x,
-    y - 4 + bob * 3,
-    size,
-    kind === "fox" ? bob * 0.1 : 0,
-    kind === "fox" && Math.cos(e.angle) < 0,
-  );
+  if (kind === "shade") {
+    const attacking = e.action === "claw";
+    const thrust = attacking && e.clock < 0.18;
+    const pos = at(e, e.angle, thrust ? 13 : -e.flash*65);
+    const flip = Math.cos(e.angle) < 0;
+    sprite(thrust ? 26 : attacking ? 27 : 9, pos.x, pos.y-8+bob*3, 85, 0, attacking ? flip : !flip);
+    if (e.action !== "rest") round(x, y, e.r+6, null, "#a1d5caab", 2, e.angle-1.44, e.angle+1.44);
+  } else {
+    sprite(foeTile[kind], x, y-4+bob*3, size, bob*0.1, Math.cos(e.angle)<0);
+  }
   ctx.globalAlpha = 1;
   if (l?.marks.has(e)) diamond(x, y - e.r - 16, 8, gold, ink);
   if (e.hp < e.max || e.shield || kind === "witch") {
@@ -719,7 +738,7 @@ function drawEnemy(e, t, l) {
   }
   const { x, y, kind, r } = e;
   const bob = Math.sin(t * 5 + e.phase);
-  const size = { ghost: 57, drum: 85, giant: 109, lamp: 78, lion: 145 }[kind];
+  const size = { ghost: 68, drum: 94, giant: 120, lamp: 85, lion: 155 }[kind];
   const tile = kind === "ghost" ? waves[e.tier].sprite : foeTile[kind];
   if (e.protectedBy?.shield) round(x, y, 18, "#ffca3716", gold, 1.6);
   shade(x, y + r * 0.83, r * 0.95);
@@ -755,19 +774,42 @@ function drawEnemy(e, t, l) {
   if (kind === "lamp") glow(x, y, 40, "#ff65184d");
   const tied = l?.marks.has(e);
   if (tied) round(x, y, r + 4, "#ffbe4725", gold, 1.5);
-  if (e.flash > 0) ctx.globalAlpha = 0.58;
-  const squash = e.action === "aim" ? 0.76 : e.action === "rest" ? 0.67 : 1 + 0.036 * bob;
-  const tug = tied && e.tug > 0 ? at(e, angleTo(e, l.origin), e.tug * 76) : e;
-  sprite(
-    tile,
-    tug.x,
-    tug.y - 4 + bob * 2,
-    size,
-    kind === "ghost" ? 0.14 * bob : 0,
-    kind === "ghost" && Math.cos(e.phase) < 0,
-    squash,
-  );
-  ctx.globalAlpha = 1;
+  const facingLeft = Math.cos(e.angle) < 0;
+  const rushing = e.action === "rush";
+  const bracing = e.action === "aim";
+  const reaching = e.action === "claw";
+  const casting = e.action === "drop";
+  const wind = reaching ? clamp(1 - e.clock/e.wind, 0, 1) : 0;
+  const recoil = Math.sin(Math.PI * clamp(e.flash / 0.11, 0, 1));
+  const offset = rushing ? 6 : bracing ? -7 : reaching ? -6 + 23 * wind ** 6 : 0;
+  const body = at(e, e.angle, offset - recoil*7);
+  const floating = kind === "lamp" || kind === "ghost";
+  const gait = floating ? bob*4 : Math.abs(Math.sin(t*8+e.phase))*-3;
+  const lift = casting ? 22*Math.sin(Math.PI*(1-e.clock/0.9)) : 0;
+  const height = body.y - 6 + gait - lift + (bracing ? 7 : 0);
+  let pose = tile;
+  if (reaching) pose = wind < 0.76 ? 23 : 24;
+  if ((kind === "drum" || kind === "giant") && (bracing || rushing)) pose = 25;
+  if (rushing) {
+    for (let i = 3; i > 0; i--) {
+      const trail = at(e, e.angle, -i*18);
+      ctx.globalAlpha = (4-i)*0.09;
+      sprite(pose, trail.x, trail.y-5, size, 0, facingLeft);
+    }
+    ctx.globalAlpha = 1;
+    splash(e.x, e.y+r, (t*7)%1, size*0.55);
+  }
+  if (casting || bracing) glow(body.x, height, size*0.78, "#ef3e2099");
+  const lean = (facingLeft ? -1 : 1) * (rushing ? 0.21 : -0.21*recoil + bob*0.045);
+  const scale = e.action === "rest" ? 0.86 : bracing ? 0.91 : 1;
+  sprite(pose, body.x, height, size, lean, facingLeft, scale);
+  if (e.flash > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.75 * e.flash/0.11;
+    sprite(pose, body.x, height, size, lean, facingLeft, scale);
+    ctx.restore();
+  }
   if (tied) {
     diamond(x, y - r - 12, 7, gold, ink);
     diamond(x, y - r - 12, 3, "#a34414");
@@ -819,10 +861,23 @@ function drawFocus(g) {
     text(!can ? "冲刺恢复中" : ready ? "空格 · 闪" : "将至", x, y, 15, color, 800, sans);
   }
 }
+function splash(x, y, progress, radius) {
+  ctx.save();
+  ctx.globalAlpha = (1-progress)*0.65;
+  for (let i = 0; i < 9; i++) {
+    const a = tau*i/9;
+    const dx = Math.cos(a)*radius*progress;
+    const dy = Math.sin(a)*radius*progress*0.36;
+    const rise = Math.sin(progress*Math.PI)*(6+i%4*3);
+    line(point(x+dx, y+dy-rise), point(x+dx*0.84, y+dy-rise+2), "#d5e3e7", 1.3);
+  }
+  ctx.restore();
+}
 function drawPlayer(p, t) {
   const flip = p.facing < 0;
   const dash = game.tether && !game.tether.landed;
-  shade(p.x, p.y + 17, 22);
+  shade(p.x, p.y + 17, 26);
+  if (p.moving || dash) splash(p.x, p.y+19, (p.stride/48)%1, dash ? 49 : 28);
   if (p.moving || dash) {
     const trail = [];
     for (let i = 0; i <= 12; i++) {
@@ -830,8 +885,8 @@ function drawPlayer(p, t) {
       q.y -= 12 + Math.sin(t * 14 - i * 0.5) * i * 0.65;
       trail.push(q);
     }
-    polygon(trail, null, "#00555ac9", 6, false);
-    polygon(trail, null, "#6fffe3d9", 2, false);
+    polygon(trail, null, "#470706c9", 6, false);
+    polygon(trail, null, "#d74633d9", 2, false);
   }
   const dir = at(p, p.angle, 36);
   polygon([at(dir, p.angle, 10), at(dir, p.angle + 2, 7), at(dir, p.angle - 2, 7)], jade, ink);
@@ -845,9 +900,15 @@ function drawPlayer(p, t) {
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.rotate((s.step === 1 ? -1 : 1) * Math.sin(k * Math.PI) * 0.23);
-    drawRunner(0, 0, s.fin ? 5 : s.step === 1 ? 2 : 4, flip);
+    const reverse = s.step === 1;
+    const pose = k < 0.16 ? 20 : (k < 0.65) !== reverse ? 21 : 22;
+    sprite(pose, 0, -10, s.fin || s.counter ? 94 : 83, 0, flip);
     ctx.restore();
-  } else drawRunner(p.x, p.y, runnerFrame(p, dash), flip);
+  } else if (!dash && t - p.throwStart < 0.17) {
+    sprite(21, p.x, p.y-9, 82, 0, Math.cos(p.throwAngle)<0);
+  } else {
+    drawRunner(p.x, p.y, runnerFrame(p, dash), flip);
+  }
   for (let i = 0; i < 2; i++) {
     const x = p.x - 20 + i * 21,
       y = p.y + 26;
@@ -865,12 +926,12 @@ function drawPlayer(p, t) {
 const seals = ["鱼", "莲", "燕"];
 function nightfall(g) {
   const dread = clamp(g.chapter / 7, 0, 1);
-  rect(0, 0, 1280, 720, "rgba(2,9,22," + (0.32 + dread * 0.4) + ")");
+  rect(0, 0, 1280, 720, "rgba(2,9,22," + (0.16 + dread * 0.25) + ")");
   const vignette = ctx.createRadialGradient(640, 360, 140, 640, 360, 720);
   vignette.addColorStop(0, "transparent");
-  vignette.addColorStop(1, "#030510a6");
+  vignette.addColorStop(1, "#060505bf");
   rect(0, 0, 1280, 720, vignette);
-  glow(g.player.x - g.camera.x, g.player.y - g.camera.y, 226, "#398d9944");
+  glow(g.player.x - g.camera.x, g.player.y - g.camera.y, 226, "#eee5ce25");
   if (g.chapter >= 2) {
     ctx.globalAlpha = (0.5 + 0.5 * Math.sin(g.time * 1.7)) * dread * 0.36;
     for (let i = 0; i < 5; i++) sprite(1, 150 + i * 238, i % 2 ? 651 : 69, 75);
@@ -958,7 +1019,14 @@ function drawField(g) {
       round(b.x, b.y, 34, null, gold, 6, b.angle - 1.4, b.angle + 1.4);
       continue;
     }
-    line(b, at(b, b.angle, -55), "#92ffed99", 5);
+    for (const side of [-1, 1]) {
+      const tail = [];
+      for (let i = 0; i < 12; i++) {
+        const pos = at(b, b.angle, -i*7);
+        tail.push(at(pos, b.angle+Math.PI/2, side*6+Math.sin(i*0.7+t*22)*i*0.55));
+      }
+      polygon(tail, null, side < 0 ? "#ffb57cad" : "#cb3425dc", 2, false);
+    }
     sprite(12, b.x, b.y, 54, b.angle + Math.PI / 2);
   }
   drawSwing(g);
@@ -1003,6 +1071,13 @@ function drawSwing(g) {
     rim.push(at(s, a, r));
     inner.push(at(s, a, r - (4 + u * 25) * Math.sin(Math.PI * u * 0.9)));
   }
+  for (let i = 0; i < 8; i++) {
+    const radius = s.r * (0.72 + i*0.039);
+    const start = base + dir*s.arc*k*(0.05+i%3*0.09);
+    const end = base + dir*s.arc*k*(1-i%4*0.045);
+    round(s.x, s.y, radius, null, i%3 ? "#160e0b85" : "#d634248c",
+      i%3+1, Math.min(start,end), Math.max(start,end));
+  }
   polygon([...rim, ...inner.reverse()], col + "ad");
   polygon(rim, null, col, 3, false);
   polygon(
@@ -1015,7 +1090,10 @@ function drawSwing(g) {
   const tip = rim[rim.length - 1];
   glow(tip.x, tip.y, 34, col + "a1");
   line(at(s, angleTo(s, tip), 16), tip, col, 2);
-  sprite(5, tip.x, tip.y, 36, angleTo(s, tip) + 1.57);
+  for (let i = 0; i < 8; i++) {
+    const angle = angleTo(s, tip) + dir*(1.1+i*0.13);
+    line(at(tip, angle, i*2), at(tip, angle, 12+i*3), i%2 ? ivory : gold, 1.4);
+  }
   ctx.restore();
 }
 
@@ -1050,15 +1128,5 @@ function drawStage(g) {
     sprite(6, q.x, q.y, 92);
     text(q.lit ? "已点亮" : "走近点亮", q.x, q.y + 78, 18, q.lit ? gold : jade);
   }
-  if (!g.training) {
-    ctx.globalAlpha = 0.25;
-    round(x, y, 150, null, col, 3);
-    round(x, y, 137, null, col, 1);
-    for (let i = 0; i < 12; i++) {
-      const q = at({ x, y }, (tau * i) / 12, 144);
-      diamond(q.x, q.y, 9, col);
-    }
-    text(g.site.name, x, y, 43, col);
-    ctx.globalAlpha = 1;
-  }
+
 }

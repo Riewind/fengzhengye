@@ -14,19 +14,20 @@ with sync_playwright() as pw:
     page = browser.new_page()
     for path in sorted((root / "art").glob("*.png")):
         src = "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
-        art[path.stem] = page.evaluate("""async ([src, ipad]) => {
+        art[path.stem] = page.evaluate("""async ([src, ipad, key]) => {
           const img = new Image();
           img.src = src;
           await img.decode();
-          const sheet = img.width === 1536;
+          const sheet = ["combat", "stride", "cast", "omens", "spirits"].includes(key);
+          const logo = key === "titleInk";
           const canvas = document.createElement('canvas');
-          canvas.width = sheet ? 768 : 1280;
-          canvas.height = sheet ? 512 : 720;
+          canvas.width = logo ? 980 : sheet ? 768 : 1280;
+          canvas.height = logo ? Math.round(980 * img.height / img.width) : sheet ? 512 : 720;
           const ctx = canvas.getContext('2d');
           ctx.imageSmoothingQuality = "high";
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          return canvas.toDataURL(ipad ? (sheet ? "image/png" : "image/jpeg") : "image/webp", .86);
-        }""", [src, ipad])
+          return canvas.toDataURL(ipad ? (sheet || logo ? "image/png" : "image/jpeg") : "image/webp", .86);
+        }""", [src, ipad, path.stem])
         print(path.name, len(art[path.stem]))
     browser.close()
 files = ["battle", "sound", "scene", "journey", "atlas", "game"]

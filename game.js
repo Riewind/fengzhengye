@@ -148,9 +148,9 @@ function menuItem(label, x, y, action, w = 242) {
   const active = control(x, y, w + 20, 54, action);
   if (active) {
     const gradient = ctx.createLinearGradient(x - w / 2, y, x + w / 2, y);
-    gradient.addColorStop(0, "#94281bd1");
-    gradient.addColorStop(0.4, "#d44a28");
-    gradient.addColorStop(1, "#a52c1dcc");
+    gradient.addColorStop(0, "#4d090500");
+    gradient.addColorStop(0.4, "#a62419");
+    gradient.addColorStop(1, "#6b110900");
     brush(x, y, w, 49, gradient);
     for (const dir of [-1, 1]) {
       const dx = x + dir * (w * 0.43 + 2 * Math.sin(uiTime * 4));
@@ -161,13 +161,13 @@ function menuItem(label, x, y, action, w = 242) {
   ctx.save();
   ctx.shadowColor = "#020613";
   ctx.shadowBlur = 6;
-  text(label, x, y, active ? 26 : 23, active ? "#fff1cb" : "#efd7a9", 800);
+  text(label, x, y, active ? 26 : 23, active ? "#fff1cb" : "#e0d7c5", 800);
   ctx.restore();
 }
 function icon(x, y, kind, action) {
   const hot = control(x, y, 44, 44, action, false);
   const c = hot ? "white" : ivory;
-  round(x, y, 19, hot ? "#96402e" : "#04101ed4", "#d8b67eaa");
+  round(x, y, 19, hot ? "#96402e" : "#101010d4", "#d8b67eaa");
   ctx.save();
   ctx.translate(x, y);
   if (kind === "pause") {
@@ -277,9 +277,14 @@ function letters() {
 }
 function title() {
   ctx.drawImage(art.night, 0, 0, 1280, 720);
-  embers(uiTime, 56);
+  rain(uiTime, 160);
+  embers(uiTime, 30);
+  ctx.drawImage(art.titleInk, 38, 80, 464, 186);
+  rect(431, 240, 28, 49, "#9b2219");
+  text("灯", 445, 254, 17, ivory);
+  text("市", 445, 274, 17, ivory);
   const x = 263;
-  rule(x, 331, 266);
+  rule(x, 317, 302);
   const resume = validSave(records.resume);
   menuItem(resume ? "继续 · 第 " + (records.resume.room + 1) + " 房" : "夜 闯 灯 市", x, 378, () =>
     resume ? start(false, true) : records.read ? start() : intro(),
@@ -312,14 +317,19 @@ function panel(x, y, w, h, active = false) {
     point(x - w / 2 + d, y + h / 2 - d - 13),
     point(x - w / 2 + d, y - h / 2 + d + 13),
   ];
-  polygon(box(0), active ? "#193a45fa" : "#081828f7", active ? gold : "#b99766", active ? 2 : 1);
+  const wash = ctx.createLinearGradient(0, y-h/2, 0, y+h/2);
+  wash.addColorStop(0, active ? "#63251eef" : "#302c26f7");
+  wash.addColorStop(0.48, active ? "#2e1916fa" : "#161514fa");
+  wash.addColorStop(1, "#0d0d0df7");
+  polygon(box(0), wash, active ? gold : "#978064", active ? 2 : 1);
+  if (active) rule(x, y-h/2+7, w*0.8);
   polygon(box(6), null, active ? "#f3cf8580" : "#af925c50", 1);
   for (const side of [-1, 1]) diamond(x + side * (w / 2 - 6), y, 4, gold);
 }
 function help() {
   if (game) drawField(game);
   else ctx.drawImage(art.market, 0, 0, 1280, 720);
-  rect(0, 0, 1280, 720, "#030a19b8");
+  rect(0, 0, 1280, 720, "#0c0b09b8");
   panel(640, 360, 830, 578);
   text("收 灯 人 手 记", 640, 131, 35, gold, 900);
   rule(640, 171, 500);
@@ -371,13 +381,17 @@ function hud(g) {
   const p = g.player;
   direction(g);
   const fade = ctx.createLinearGradient(0, 0, 0, 116);
-  fade.addColorStop(0, "#010a17fa");
-  fade.addColorStop(0.65, "#031528d9");
+  fade.addColorStop(0, "#090909fa");
+  fade.addColorStop(0.65, "#141210d9");
   fade.addColorStop(1, "transparent");
   rect(0, 0, 1280, 116, fade);
-  sprite(6, 51, 40, 63);
+  diamond(50, 40, 25, "#301311", "#c89964");
+  diamond(50, 40, 21, "#96281c", "#e0b671");
+  text("命", 50, 40, 22, ivory, 800);
   rect(90, 29, 180, 13, "#41252d");
-  rect(90, 29, (180 * p.hp) / g.maxHp, 13, "#f96546");
+  rect(90, 29, (180 * p.hp) / g.maxHp, 13, "#c83b29");
+  for (let i = 1; i < g.maxHp; i++) rect(90 + i*180/g.maxHp, 29, 2, 13, ink);
+  rect(90, 27, 180, 1, gold);
   text(p.hp + " / " + g.maxHp, 296, 36, 20, ivory, 800, sans, "left");
   text("铜钱 " + g.coins + "     风筝 " + p.ammo + "/" + p.maxAmmo, 91, 66, 18, gold, 600, sans, "left");
   text(
@@ -440,7 +454,7 @@ function hud(g) {
     g.bell ||
     g.room < 3
   ) {
-    brush(640, 601, 554, 35, "#021121dc");
+    brush(640, 601, 554, 35, "#10100fdc");
     text(tip, 640, 601, touchMode ? 20 : 18, ivory, 600, sans);
   }
   let msg = deniedTime > 0 ? denied : noticeTime > 0 ? notice : "";
@@ -453,7 +467,7 @@ function hud(g) {
 
   if (msg) {
     const y = p.y - g.camera.y < 208 ? 490 : 146;
-    brush(640, y, 590, 44, "#031527ec");
+    brush(640, y, 590, 44, "#191513ec");
     text(msg, 640, y, 21, gold);
   }
   if (p.ammo < p.maxAmmo)
@@ -503,7 +517,7 @@ function reward() {
   const g = game,
     isDoor = g.menu === "doors",
     list = isDoor ? g.options : g.deals;
-  rect(0, 0, 1280, 720, "#020811da");
+  rect(0, 0, 1280, 720, "#0b0909da");
   text(
     "已过 " +
       (g.room + 1) +
@@ -553,14 +567,14 @@ function reward() {
         : g.reward === "boss"
           ? homes[g.chapter].letter
           : "已获得 · " + prizes[g.reward][1];
-  brush(640, 580, 990, 45, "#104038ec");
+  brush(640, 580, 990, 45, "#493121ec");
   text(g.earned || earned, 640, 580, 21, jade, 800, sans);
   text(isDoor ? "击破门后的敌人，获得对应奖励" : "选好后继续选门", 640, 616, 18, ivory);
   if (!g.short) text("入房自动保存  ·  战败保留 35% 铜钱", 640, 650, 17, jade);
 }
 function workshop() {
   ctx.drawImage(art.market, 0, 0, 1280, 720);
-  rect(0, 0, 1280, 720, "#010919bd");
+  rect(0, 0, 1280, 720, "#080707bd");
   panel(640, 360, 902, 608);
   text("收灯人的工坊", 640, 113, 34, gold);
   text("留存铜钱 " + (records.bank || 0) + "    ·    购买后从下一局生效", 640, 171, 20, ivory);
@@ -587,7 +601,7 @@ function workshop() {
 }
 
 function upgrades() {
-  rect(0, 0, 1280, 720, "#020812db");
+  rect(0, 0, 1280, 720, "#0a0908db");
   text(game.site.name + "  ·  已清场", 640, 78, 18, jade);
   text(game.room === 0 ? "开局选一招" : "选一招，立即生效", 640, 131, 38, gold);
   game.cards.forEach(({ name, detail, description, group, key }, i) => {
@@ -601,7 +615,7 @@ function upgrades() {
       ax = x - 72,
       ay = y - 79;
     glow(x, ay, 90, color + "30");
-    sprite(0, ax, ay, 66);
+    sprite(group === 0 ? 21 : 14, ax, ay, 66);
     sprite(1, x + 77, ay, 49);
     if (key === "wave") {
       for (const a of [-0.35, 0, 0.35]) {
@@ -615,7 +629,7 @@ function upgrades() {
       if (k > 0.6) round(ax + 145, ay, (k - 0.6) * 115, "#ff843c50", gold, 4);
     } else if (key === "spin" || key === "echo") {
       const xx = ax + Math.min(1, k * 2) * 117;
-      sprite(0, xx, ay, 66);
+      sprite(19, xx, ay, 66);
       round(key === "spin" ? xx : ax, ay, k * 53, "#97ffe433", jade, 4);
     } else if (key === "double") {
       for (let j = 0; j < 2; j++)
@@ -650,7 +664,7 @@ function upgrades() {
   );
 }
 function pauseMenu() {
-  rect(0, 0, 1280, 720, "#020b1acc");
+  rect(0, 0, 1280, 720, "#090807cc");
   panel(640, 360, 430, 515);
   panel(220, 360, 330, 515);
   panel(1060, 360, 330, 515);
@@ -693,7 +707,7 @@ function pauseMenu() {
 function summary() {
   const { stats, outcome, short, time } = game;
   const won = outcome === "万灯重明" || outcome === "试炼通过";
-  rect(0, 0, 1280, 720, "#020916af");
+  rect(0, 0, 1280, 720, "#0e0b0aaf");
   panel(640, 360, 568, 535);
   const ending = short
     ? won
@@ -847,13 +861,13 @@ const pads = [
 ];
 function drawTouch(g) {
   const center = stick?.base || point(166, 527);
-  round(center.x, center.y, 95, "#0516249c", "#c1e0d196", 3);
+  round(center.x, center.y, 95, "#1211109c", "#c1e0d196", 3);
   const dot = stick?.dot || center;
   round(dot.x, dot.y, 42, "#6bd7cb75", ivory, 2);
   for (const [id, x, y, r] of pads) {
     const active = [...contacts.values()].includes(id),
       color = id === "kite" ? gold : id === "dash" ? jade : ivory;
-    round(x, y, r, active ? "#327580e8" : "#061726d9", color, 3);
+    round(x, y, r, active ? "#327580e8" : "#171310d9", color, 3);
     round(x, y, r - 7, null, color + "6f", 1);
     text(
       id === "strike"
